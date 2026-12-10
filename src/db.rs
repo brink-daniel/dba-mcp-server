@@ -29,7 +29,6 @@ pub(crate) async fn query_instance(
         }
         ParsedTarget::NamedInstance(host, name) => {
             config.host(host);
-            config.port(1434);
             config.instance_name(name);
             true
         }
@@ -136,7 +135,7 @@ fn parse_target(target: &str) -> Result<ParsedTarget> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ParsedTarget, parse_target};
+    use super::{Config, ParsedTarget, parse_target};
 
     #[test]
     fn accepts_supported_target_forms() {
@@ -152,6 +151,15 @@ mod tests {
             parse_target("sql.example.com\\REPORTS"),
             Ok(ParsedTarget::NamedInstance(_, _))
         ));
+    }
+
+    #[test]
+    fn named_instances_use_tiberius_implicit_sql_browser_port() {
+        let mut config = Config::new();
+        config.host("sql.example.com");
+        config.instance_name("REPORTS");
+
+        assert_eq!(config.get_addr(), "sql.example.com:1434");
     }
 
     #[test]
