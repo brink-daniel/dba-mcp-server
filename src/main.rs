@@ -38,12 +38,17 @@ async fn log_requests(request: Request, next: Next) -> Response {
 
     println!("[{}] --> {method} {path}", chrono::Utc::now().to_rfc3339());
     let response = next.run(request).await;
-    println!(
+    let log_entry = format!(
         "[{}] <-- {method} {path} {} ({:?})",
         chrono::Utc::now().to_rfc3339(),
         response.status(),
         started.elapsed()
     );
+    if response.status().is_success() {
+        println!("{log_entry}");
+    } else {
+        eprintln!("{log_entry}");
+    }
     response
 }
 

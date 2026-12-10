@@ -39,7 +39,7 @@ where
             )
         }
     };
-    println!(
+    let log_entry = format!(
         "[{}] MCP tool {name} target={instance:?} state={state} elapsed={elapsed:?}{}",
         chrono::Utc::now().to_rfc3339(),
         error_message
@@ -47,6 +47,11 @@ where
             .map(|message| format!(" error={message}"))
             .unwrap_or_default()
     );
+    if error_message.is_some() {
+        eprintln!("{log_entry}");
+    } else {
+        println!("{log_entry}");
+    }
     result
 }
 
