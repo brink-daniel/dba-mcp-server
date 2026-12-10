@@ -1,4 +1,6 @@
-use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
+use rmcp::{
+    handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
+};
 use serde::Deserialize;
 use tiberius::ToSql;
 
@@ -10,7 +12,7 @@ const EXCEPTION_QUERY: &str = include_str!("../../queries/query_execution_except
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct QueryExecutionArgs {
-    /// SQL Server instance to query, for example localhost or localhost:1433.
+    /// SQL Server target: host, host:port, or host\instance.
     instance: String,
     /// Database to query.
     database: String,
@@ -30,8 +32,8 @@ impl SqlServerTools {
     async fn get_query_execution_aborted(
         &self,
         Parameters(args): Parameters<QueryExecutionArgs>,
-    ) -> String {
-        log_tool_call("get_query_execution_aborted", async {
+    ) -> CallToolResult {
+        log_tool_call("get_query_execution_aborted", &args.instance, async {
             run_query(&args, ABORTED_QUERY).await
         })
         .await
@@ -45,34 +47,42 @@ impl SqlServerTools {
     async fn get_query_execution_exception(
         &self,
         Parameters(args): Parameters<QueryExecutionArgs>,
-    ) -> String {
-        log_tool_call("get_query_execution_exception", async {
+    ) -> CallToolResult {
+        log_tool_call("get_query_execution_exception", &args.instance, async {
             run_query(&args, EXCEPTION_QUERY).await
         })
         .await
     }
 }
 
-async fn run_query(args: &QueryExecutionArgs, query: &str) -> String {
+async fn run_query(args: &QueryExecutionArgs, query: &str) -> anyhow::Result<String> {
     let now = chrono::Local::now().naive_local();
-    let start = match parse_datetime(args.start_datetime.as_deref(), now - chrono::Duration::hours(1)) {
+    let start = match parse_datetime(
+        args.start_datetime.as_deref(),
+        now - chrono::Duration::hours(1),
+    ) {
         Ok(value) => value,
-        Err(message) => return format!("Invalid start_datetime: {message}"),
+        Err(message) => return Err(anyhow::anyhow!("Invalid start_datetime: {message}")),
     };
     let end = match parse_datetime(args.end_datetime.as_deref(), now) {
         Ok(value) => value,
-        Err(message) => return format!("Invalid end_datetime: {message}"),
+        Err(message) => return Err(anyhow::anyhow!("Invalid end_datetime: {message}")),
     };
     if start > end {
-        return "Invalid time range: start_datetime must be before or equal to end_datetime".into();
+        return Err(anyhow::anyhow!(
+            "Invalid time range: start_datetime must be before or equal to end_datetime"
+        ));
     }
     let params: [&dyn ToSql; 2] = [&start, &end];
     query_instance(&args.instance, Some(&args.database), query.trim(), &params)
         .await
-        .unwrap_or_else(|error| format!("SQL Server error: {error:#}"))
+        .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
 }
 
-fn parse_datetime(value: Option<&str>, default: chrono::NaiveDateTime) -> Result<chrono::NaiveDateTime, String> {
+fn parse_datetime(
+    value: Option<&str>,
+    default: chrono::NaiveDateTime,
+) -> Result<chrono::NaiveDateTime, String> {
     match value {
         Some(value) => chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f")
             .map_err(|error| error.to_string()),

@@ -1,4 +1,6 @@
-use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
+use rmcp::{
+    handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
+};
 use serde::Deserialize;
 use tiberius::ToSql;
 
@@ -14,7 +16,7 @@ const AVAILABILITY_GROUP_STATUS_QUERY: &str =
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct BackupHistoryArgs {
-    /// SQL Server instance to query, for example localhost or localhost:1433.
+    /// SQL Server target: host, host:port, or host\instance.
     instance: String,
     /// Database whose history should be retrieved.
     database: String,
@@ -22,7 +24,7 @@ struct BackupHistoryArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ErrorLogArgs {
-    /// SQL Server instance to query, for example localhost or localhost:1433.
+    /// SQL Server target: host, host:port, or host\instance.
     instance: String,
     /// Error log number: 0 is current, 1 is previous, and so on. Defaults to 0.
     log_number: Option<i32>,
@@ -30,22 +32,22 @@ struct ErrorLogArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct AvailabilityGroupStatusArgs {
-    /// SQL Server instance to query, for example localhost or localhost:1433.
+    /// SQL Server target: host, host:port, or host\instance.
     instance: String,
 }
 
 #[tool_router(router = admin_router, vis = "pub(super)")]
 impl SqlServerTools {
     #[tool(
-		name = "get_backup_history_by_database",
-		description = "Retrieves backup history for a database on a SQL Server instance",
+        name = "get_backup_history_by_database",
+        description = "Retrieves backup history for a database on a SQL Server instance",
         annotations(read_only_hint = true, idempotent_hint = true)
-	)]
+    )]
     async fn get_backup_history_by_database(
         &self,
         Parameters(args): Parameters<BackupHistoryArgs>,
-    ) -> String {
-        log_tool_call("get_backup_history_by_database", async {
+    ) -> CallToolResult {
+        log_tool_call("get_backup_history_by_database", &args.instance, async {
             let params: [&dyn ToSql; 1] = [&args.database];
             query_instance(
                 &args.instance,
@@ -54,21 +56,21 @@ impl SqlServerTools {
                 &params,
             )
             .await
-            .unwrap_or_else(|error| format!("SQL Server error: {error:#}"))
+            .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
         })
         .await
     }
 
     #[tool(
-		name = "get_restore_history_by_database",
-		description = "Retrieves restore history for a database on a SQL Server instance",
+        name = "get_restore_history_by_database",
+        description = "Retrieves restore history for a database on a SQL Server instance",
         annotations(read_only_hint = true, idempotent_hint = true)
-	)]
+    )]
     async fn get_restore_history_by_database(
         &self,
         Parameters(args): Parameters<BackupHistoryArgs>,
-    ) -> String {
-        log_tool_call("get_restore_history_by_database", async {
+    ) -> CallToolResult {
+        log_tool_call("get_restore_history_by_database", &args.instance, async {
             let params: [&dyn ToSql; 1] = [&args.database];
             query_instance(
                 &args.instance,
@@ -77,19 +79,23 @@ impl SqlServerTools {
                 &params,
             )
             .await
-            .unwrap_or_else(|error| format!("SQL Server error: {error:#}"))
+            .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
         })
         .await
     }
 
     #[tool(
-		name = "get_server_errorlog",
-		description = "Reads entries from the SQL Server error log",
+        name = "get_server_errorlog",
+        description = "Reads entries from the SQL Server error log",
         annotations(read_only_hint = true, idempotent_hint = true)
-	)]
-    async fn get_server_errorlog(&self, Parameters(args): Parameters<ErrorLogArgs>) -> String {
+    )]
+    async fn get_server_errorlog(
+        &self,
+        Parameters(args): Parameters<ErrorLogArgs>,
+    ) -> CallToolResult {
         log_tool_call(
             "get_server_errorlog",
+            &args.instance,
             read_error_log(
                 &args.instance,
                 args.log_number.unwrap_or(0),
@@ -100,13 +106,17 @@ impl SqlServerTools {
     }
 
     #[tool(
-		name = "get_agent_errorlog",
-		description = "Reads entries from the SQL Server Agent error log",
+        name = "get_agent_errorlog",
+        description = "Reads entries from the SQL Server Agent error log",
         annotations(read_only_hint = true, idempotent_hint = true)
-	)]
-    async fn get_agent_errorlog(&self, Parameters(args): Parameters<ErrorLogArgs>) -> String {
+    )]
+    async fn get_agent_errorlog(
+        &self,
+        Parameters(args): Parameters<ErrorLogArgs>,
+    ) -> CallToolResult {
         log_tool_call(
             "get_agent_errorlog",
+            &args.instance,
             read_error_log(
                 &args.instance,
                 args.log_number.unwrap_or(0),
@@ -124,8 +134,8 @@ impl SqlServerTools {
     async fn get_availability_group_status(
         &self,
         Parameters(args): Parameters<AvailabilityGroupStatusArgs>,
-    ) -> String {
-        log_tool_call("get_availability_group_status", async {
+    ) -> CallToolResult {
+        log_tool_call("get_availability_group_status", &args.instance, async {
             query_instance(
                 &args.instance,
                 None,
@@ -133,18 +143,20 @@ impl SqlServerTools {
                 &[],
             )
             .await
-            .unwrap_or_else(|error| format!("SQL Server error: {error:#}"))
+            .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
         })
         .await
     }
 }
 
-async fn read_error_log(instance: &str, log_number: i32, query: &str) -> String {
+async fn read_error_log(instance: &str, log_number: i32, query: &str) -> anyhow::Result<String> {
     if log_number < 0 {
-        return "Invalid log_number: it must be zero or greater".into();
+        return Err(anyhow::anyhow!(
+            "Invalid log_number: it must be zero or greater"
+        ));
     }
     let params: [&dyn ToSql; 1] = [&log_number];
     query_instance(instance, None, query.trim(), &params)
         .await
-        .unwrap_or_else(|error| format!("SQL Server error: {error:#}"))
+        .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
 }

@@ -5,19 +5,47 @@ mod sqlagent;
 
 use std::{future::Future, time::Instant};
 
-use rmcp::{ServerHandler, handler::server::router::tool::ToolRouter, tool_handler};
+use anyhow::Result;
+use rmcp::{
+    ServerHandler,
+    handler::server::router::tool::ToolRouter,
+    model::{CallToolResult, ContentBlock},
+    tool_handler,
+};
 
-pub(super) async fn log_tool_call<F>(name: &'static str, operation: F) -> String
+pub(super) async fn log_tool_call<F>(
+    name: &'static str,
+    instance: &str,
+    operation: F,
+) -> CallToolResult
 where
-    F: Future<Output = String>,
+    F: Future<Output = Result<String>>,
 {
     let started = Instant::now();
-    println!("[{}] --> MCP tool {name}", chrono::Utc::now().to_rfc3339());
-    let result = operation.await;
+    let outcome = operation.await;
+    let elapsed = started.elapsed();
+    let (state, result, error_message) = match outcome {
+        Ok(value) => (
+            "success",
+            CallToolResult::success(vec![ContentBlock::text(value)]),
+            None,
+        ),
+        Err(error) => {
+            let full_error = format!("{error:#}");
+            (
+                "error",
+                CallToolResult::error(vec![ContentBlock::text(full_error.clone())]),
+                Some(full_error),
+            )
+        }
+    };
     println!(
-        "[{}] <-- MCP tool {name} ({:?})",
+        "[{}] MCP tool {name} target={instance:?} state={state} elapsed={elapsed:?}{}",
         chrono::Utc::now().to_rfc3339(),
-        started.elapsed()
+        error_message
+            .as_deref()
+            .map(|message| format!(" error={message}"))
+            .unwrap_or_default()
     );
     result
 }
@@ -43,3 +71,28 @@ impl SqlServerTools {
     instructions = "This server provides strictly read-only access to records. Do not attempt modification workflows."
 )]
 impl ServerHandler for SqlServerTools {}
+
+#[cfg(test)]
+mod tests {
+    use super::log_tool_call;
+
+    #[tokio::test]
+    async fn successful_tool_result_is_not_an_error() {
+        let result = log_tool_call("test_success", "sql.example.com", async {
+            Ok("[]".to_owned())
+        })
+        .await;
+        assert_eq!(result.is_error, Some(false));
+        assert_eq!(result.content.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn failed_tool_result_sets_error_flag_and_message() {
+        let result = log_tool_call("test_failure", "sql.example.com\\REPORTS", async {
+            Err(anyhow::anyhow!("Invalid SQL Server target"))
+        })
+        .await;
+        assert_eq!(result.is_error, Some(true));
+        assert!(format!("{:?}", result.content).contains("Invalid SQL Server target"));
+    }
+}
