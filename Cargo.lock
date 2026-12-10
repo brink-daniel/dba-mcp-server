@@ -1288,6 +1288,7 @@ dependencies = [
  "secrecy",
  "thiserror",
  "tiberius-macros",
+ "tokio",
  "tokio-rustls",
  "tokio-util",
  "tracing",

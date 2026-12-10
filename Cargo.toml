@@ -12,7 +12,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154" }
 anyhow = { version = "1.0.104" }
 schemars = { version = "1.2.3" }
-tiberius = { version = "0.13.0", default-features = false, features = ["rustls", "tds73", "winauth", "chrono"] }
+tiberius = { version = "0.13.0", default-features = false, features = ["rustls", "tds73", "winauth", "chrono", "sql-browser-tokio"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 chrono = { version = "0.4" }
 getrandom = { version = "0.4.3" }
