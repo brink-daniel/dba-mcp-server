@@ -1,4 +1,5 @@
 use chrono::NaiveDateTime;
+use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{
     handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
 };
@@ -47,9 +48,10 @@ impl SqlServerTools {
     )]
     async fn get_sqlagent_jobs(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<InstanceArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_sqlagent_jobs", &args.instance, async {
+        log_tool_call("get_sqlagent_jobs", &args.instance, Some(&context), async {
             query_instance(
                 &args.instance,
                 Some("msdb"),
@@ -69,11 +71,13 @@ impl SqlServerTools {
     )]
     async fn get_sqlagent_job_history_by_job_name(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<JobHistoryArgs>,
     ) -> CallToolResult {
         log_tool_call(
             "get_sqlagent_job_history_by_job_name",
             &args.instance,
+            Some(&context),
             async {
                 let params: [&dyn ToSql; 1] = [&args.job_name];
                 query_instance(
@@ -96,11 +100,13 @@ impl SqlServerTools {
     )]
     async fn get_sqlagent_jobs_running_between_start_end_time(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<JobsRunningBetweenArgs>,
     ) -> CallToolResult {
         log_tool_call(
             "get_sqlagent_jobs_running_between_start_end_time",
             &args.instance,
+            Some(&context),
             async {
                 let parse =
                     |value: &str| NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S%.f");

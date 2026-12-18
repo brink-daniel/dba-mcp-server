@@ -1,3 +1,4 @@
+use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{
     handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
 };
@@ -45,19 +46,25 @@ impl SqlServerTools {
     )]
     async fn get_backup_history_by_database(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<BackupHistoryArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_backup_history_by_database", &args.instance, async {
-            let params: [&dyn ToSql; 1] = [&args.database];
-            query_instance(
-                &args.instance,
-                Some("msdb"),
-                BACKUP_HISTORY_QUERY.trim(),
-                &params,
-            )
-            .await
-            .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
-        })
+        log_tool_call(
+            "get_backup_history_by_database",
+            &args.instance,
+            Some(&context),
+            async {
+                let params: [&dyn ToSql; 1] = [&args.database];
+                query_instance(
+                    &args.instance,
+                    Some("msdb"),
+                    BACKUP_HISTORY_QUERY.trim(),
+                    &params,
+                )
+                .await
+                .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
+            },
+        )
         .await
     }
 
@@ -68,19 +75,25 @@ impl SqlServerTools {
     )]
     async fn get_restore_history_by_database(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<BackupHistoryArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_restore_history_by_database", &args.instance, async {
-            let params: [&dyn ToSql; 1] = [&args.database];
-            query_instance(
-                &args.instance,
-                Some("msdb"),
-                RESTORE_HISTORY_QUERY.trim(),
-                &params,
-            )
-            .await
-            .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
-        })
+        log_tool_call(
+            "get_restore_history_by_database",
+            &args.instance,
+            Some(&context),
+            async {
+                let params: [&dyn ToSql; 1] = [&args.database];
+                query_instance(
+                    &args.instance,
+                    Some("msdb"),
+                    RESTORE_HISTORY_QUERY.trim(),
+                    &params,
+                )
+                .await
+                .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
+            },
+        )
         .await
     }
 
@@ -91,11 +104,13 @@ impl SqlServerTools {
     )]
     async fn get_server_errorlog(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<ErrorLogArgs>,
     ) -> CallToolResult {
         log_tool_call(
             "get_server_errorlog",
             &args.instance,
+            Some(&context),
             read_error_log(
                 &args.instance,
                 args.log_number.unwrap_or(0),
@@ -112,11 +127,13 @@ impl SqlServerTools {
     )]
     async fn get_agent_errorlog(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<ErrorLogArgs>,
     ) -> CallToolResult {
         log_tool_call(
             "get_agent_errorlog",
             &args.instance,
+            Some(&context),
             read_error_log(
                 &args.instance,
                 args.log_number.unwrap_or(0),
@@ -133,18 +150,24 @@ impl SqlServerTools {
     )]
     async fn get_availability_group_status(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<AvailabilityGroupStatusArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_availability_group_status", &args.instance, async {
-            query_instance(
-                &args.instance,
-                None,
-                AVAILABILITY_GROUP_STATUS_QUERY.trim(),
-                &[],
-            )
-            .await
-            .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
-        })
+        log_tool_call(
+            "get_availability_group_status",
+            &args.instance,
+            Some(&context),
+            async {
+                query_instance(
+                    &args.instance,
+                    None,
+                    AVAILABILITY_GROUP_STATUS_QUERY.trim(),
+                    &[],
+                )
+                .await
+                .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
+            },
+        )
         .await
     }
 }

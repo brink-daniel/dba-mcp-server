@@ -3,7 +3,7 @@ use std::{net::SocketAddr, sync::Arc, time::Instant};
 use anyhow::{Context, Result, bail, ensure};
 use axum::{
     Router,
-    extract::{Request, State},
+    extract::{ConnectInfo, Request, State},
     http::{StatusCode, header::AUTHORIZATION},
     middleware::{Next, from_fn_with_state},
     response::{IntoResponse, Response},
@@ -34,12 +34,24 @@ async fn require_bearer_token(
 async fn log_requests(request: Request, next: Next) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_string();
+    let client_ip = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(address)| address.ip().to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+    let mut request = request;
+    request
+        .extensions_mut()
+        .insert(tools::ClientIp(client_ip.clone()));
     let started = Instant::now();
 
-    println!("[{}] --> {method} {path}", chrono::Utc::now().to_rfc3339());
+    println!(
+        "[{}] --> {method} {path} client_ip={client_ip}",
+        chrono::Utc::now().to_rfc3339()
+    );
     let response = next.run(request).await;
     let log_entry = format!(
-        "[{}] <-- {method} {path} {} ({:?})",
+        "[{}] <-- {method} {path} {} ({:?}) client_ip={client_ip}",
         chrono::Utc::now().to_rfc3339(),
         response.status(),
         started.elapsed()
@@ -132,7 +144,11 @@ async fn main() -> Result<()> {
         println!("MCP endpoint: http://{name}:{port}{path}");
     }
     println!("Authorization: Bearer {token}");
-    axum::serve(listener, app).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 

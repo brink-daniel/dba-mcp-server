@@ -1,3 +1,4 @@
+use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{
     handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
 };
@@ -30,13 +31,19 @@ impl SqlServerTools {
     )]
     async fn get_current_activity(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<InstanceArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_current_activity", &args.instance, async {
-            query_instance(&args.instance, None, CURRENT_ACTIVITY_QUERY.trim(), &[])
-                .await
-                .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
-        })
+        log_tool_call(
+            "get_current_activity",
+            &args.instance,
+            Some(&context),
+            async {
+                query_instance(&args.instance, None, CURRENT_ACTIVITY_QUERY.trim(), &[])
+                    .await
+                    .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
+            },
+        )
         .await
     }
 
@@ -45,8 +52,12 @@ impl SqlServerTools {
         description = "Lists the databases available on a SQL Server instance",
         annotations(read_only_hint = true, idempotent_hint = true)
     )]
-    async fn get_databases(&self, Parameters(args): Parameters<InstanceArgs>) -> CallToolResult {
-        log_tool_call("get_databases", &args.instance, async {
+    async fn get_databases(
+        &self,
+        context: RequestContext<RoleServer>,
+        Parameters(args): Parameters<InstanceArgs>,
+    ) -> CallToolResult {
+        log_tool_call("get_databases", &args.instance, Some(&context), async {
             query_instance(
                 &args.instance,
                 None,
@@ -64,8 +75,12 @@ impl SqlServerTools {
         description = "Reports total and available disk space for volumes containing SQL Server database files",
         annotations(read_only_hint = true, idempotent_hint = true)
     )]
-    async fn get_disk_space(&self, Parameters(args): Parameters<InstanceArgs>) -> CallToolResult {
-        log_tool_call("get_disk_space", &args.instance, async {
+    async fn get_disk_space(
+        &self,
+        context: RequestContext<RoleServer>,
+        Parameters(args): Parameters<InstanceArgs>,
+    ) -> CallToolResult {
+        log_tool_call("get_disk_space", &args.instance, Some(&context), async {
             query_instance(&args.instance, None, DISK_SPACE_QUERY.trim(), &[])
                 .await
                 .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
@@ -80,13 +95,19 @@ impl SqlServerTools {
     )]
     async fn get_database_file_usage(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<InstanceArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_database_file_usage", &args.instance, async {
-            query_instance(&args.instance, None, DATABASE_FILE_USAGE_QUERY.trim(), &[])
-                .await
-                .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
-        })
+        log_tool_call(
+            "get_database_file_usage",
+            &args.instance,
+            Some(&context),
+            async {
+                query_instance(&args.instance, None, DATABASE_FILE_USAGE_QUERY.trim(), &[])
+                    .await
+                    .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
+            },
+        )
         .await
     }
 
@@ -95,8 +116,12 @@ impl SqlServerTools {
         description = "Reports cumulative SQL Server wait statistics since the last SQL Server restart; interpret waits in the context of workload and uptime",
         annotations(read_only_hint = true, idempotent_hint = true)
     )]
-    async fn get_wait_stats(&self, Parameters(args): Parameters<InstanceArgs>) -> CallToolResult {
-        log_tool_call("get_wait_stats", &args.instance, async {
+    async fn get_wait_stats(
+        &self,
+        context: RequestContext<RoleServer>,
+        Parameters(args): Parameters<InstanceArgs>,
+    ) -> CallToolResult {
+        log_tool_call("get_wait_stats", &args.instance, Some(&context), async {
             query_instance(&args.instance, None, WAIT_STATS_QUERY.trim(), &[])
                 .await
                 .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
@@ -111,13 +136,19 @@ impl SqlServerTools {
     )]
     async fn get_top_queries_by_cpu(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<InstanceArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_top_queries_by_cpu", &args.instance, async {
-            query_instance(&args.instance, None, TOP_QUERIES_BY_CPU_QUERY.trim(), &[])
-                .await
-                .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
-        })
+        log_tool_call(
+            "get_top_queries_by_cpu",
+            &args.instance,
+            Some(&context),
+            async {
+                query_instance(&args.instance, None, TOP_QUERIES_BY_CPU_QUERY.trim(), &[])
+                    .await
+                    .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
+            },
+        )
         .await
     }
 
@@ -128,13 +159,19 @@ impl SqlServerTools {
     )]
     async fn get_missing_indexes(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<InstanceArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_missing_indexes", &args.instance, async {
-            query_instance(&args.instance, None, MISSING_INDEXES_QUERY.trim(), &[])
-                .await
-                .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
-        })
+        log_tool_call(
+            "get_missing_indexes",
+            &args.instance,
+            Some(&context),
+            async {
+                query_instance(&args.instance, None, MISSING_INDEXES_QUERY.trim(), &[])
+                    .await
+                    .map_err(|error| anyhow::anyhow!("SQL Server error: {error:#}"))
+            },
+        )
         .await
     }
 
@@ -143,8 +180,12 @@ impl SqlServerTools {
         description = "Reports current tempdb file space and sessions with the largest allocated or deallocated tempdb space",
         annotations(read_only_hint = true, idempotent_hint = true)
     )]
-    async fn get_tempdb_usage(&self, Parameters(args): Parameters<InstanceArgs>) -> CallToolResult {
-        log_tool_call("get_tempdb_usage", &args.instance, async {
+    async fn get_tempdb_usage(
+        &self,
+        context: RequestContext<RoleServer>,
+        Parameters(args): Parameters<InstanceArgs>,
+    ) -> CallToolResult {
+        log_tool_call("get_tempdb_usage", &args.instance, Some(&context), async {
             query_instance(
                 &args.instance,
                 Some("tempdb"),

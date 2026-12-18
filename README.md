@@ -142,7 +142,7 @@ After WinSW removes the service, delete the service directory if you no longer n
 
 All tools are read-only. Successful calls return MCP tool results with `isError: false`. SQL Server and tool input validation failures return caller-visible results with `isError: true` and an error message.
 
-Each completed tool call writes a log entry containing the tool name, supplied target instance, success or error state, and elapsed time. Error entries also include the full chained error message and are written to standard error; successful call logs go to standard output. HTTP requests with non-success status codes are also logged to standard error.
+Each completed tool call writes a log entry containing the tool name, supplied target instance, success or error state, elapsed time, and connecting client's peer IP address (or `client_ip=unknown` if unavailable). Error entries also include the full chained error message and are written to standard error; successful call logs go to standard output. HTTP request logs also include the peer IP. When using a proxy, this is the proxy's IP address. HTTP requests with non-success status codes are logged to standard error.
 
 | Tool | Arguments | Description |
 | --- | --- | --- |

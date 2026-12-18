@@ -1,3 +1,4 @@
+use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{
     handler::server::wrapper::Parameters, model::CallToolResult, schemars, tool, tool_router,
 };
@@ -31,11 +32,15 @@ impl SqlServerTools {
     )]
     async fn get_query_execution_aborted(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<QueryExecutionArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_query_execution_aborted", &args.instance, async {
-            run_query(&args, ABORTED_QUERY).await
-        })
+        log_tool_call(
+            "get_query_execution_aborted",
+            &args.instance,
+            Some(&context),
+            async { run_query(&args, ABORTED_QUERY).await },
+        )
         .await
     }
 
@@ -46,11 +51,15 @@ impl SqlServerTools {
     )]
     async fn get_query_execution_exception(
         &self,
+        context: RequestContext<RoleServer>,
         Parameters(args): Parameters<QueryExecutionArgs>,
     ) -> CallToolResult {
-        log_tool_call("get_query_execution_exception", &args.instance, async {
-            run_query(&args, EXCEPTION_QUERY).await
-        })
+        log_tool_call(
+            "get_query_execution_exception",
+            &args.instance,
+            Some(&context),
+            async { run_query(&args, EXCEPTION_QUERY).await },
+        )
         .await
     }
 }
