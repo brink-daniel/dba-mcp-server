@@ -16,7 +16,7 @@ const AVAILABILITY_GROUP_STATUS_QUERY: &str =
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct BackupHistoryArgs {
-    /// SQL Server target: host, host:port, or host\instance.
+    /// SQL Server target: host, host:port or host,port, or host\instance.
     instance: String,
     /// Database whose history should be retrieved.
     database: String,
@@ -24,7 +24,7 @@ struct BackupHistoryArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ErrorLogArgs {
-    /// SQL Server target: host, host:port, or host\instance.
+    /// SQL Server target: host, host:port or host,port, or host\instance.
     instance: String,
     /// Error log number: 0 is current, 1 is previous, and so on. Defaults to 0.
     log_number: Option<i32>,
@@ -32,7 +32,7 @@ struct ErrorLogArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct AvailabilityGroupStatusArgs {
-    /// SQL Server target: host, host:port, or host\instance.
+    /// SQL Server target: host, host:port or host,port, or host\instance.
     instance: String,
 }
 

@@ -15,13 +15,13 @@ const JOBS_RUNNING_QUERY: &str =
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct InstanceArgs {
-    /// SQL Server target: host, host:port, or host\instance.
+    /// SQL Server target: host, host:port or host,port, or host\instance.
     instance: String,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct JobHistoryArgs {
-    /// SQL Server target: host, host:port, or host\instance.
+    /// SQL Server target: host, host:port or host,port, or host\instance.
     instance: String,
     /// SQL Server Agent job name.
     job_name: String,
@@ -29,7 +29,7 @@ struct JobHistoryArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct JobsRunningBetweenArgs {
-    /// SQL Server target: host, host:port, or host\instance.
+    /// SQL Server target: host, host:port or host,port, or host\instance.
     instance: String,
     /// Start time in ISO 8601 format.
     start_datetime: String,

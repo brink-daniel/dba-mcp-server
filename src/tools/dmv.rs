@@ -17,7 +17,7 @@ const TEMPDB_USAGE_QUERY: &str = include_str!("../../queries/tempdb_usage.sql");
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct InstanceArgs {
-    /// SQL Server target: host, host:port, or host\instance.
+    /// SQL Server target: host, host:port or host,port, or host\instance.
     instance: String,
 }
 

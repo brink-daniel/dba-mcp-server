@@ -12,7 +12,7 @@ const EXCEPTION_QUERY: &str = include_str!("../../queries/query_execution_except
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct QueryExecutionArgs {
-    /// SQL Server target: host, host:port, or host\instance.
+    /// SQL Server target: host, host:port or host,port, or host\instance.
     instance: String,
     /// Database to query.
     database: String,

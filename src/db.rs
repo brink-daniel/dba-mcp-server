@@ -113,11 +113,12 @@ fn parse_target(target: &str) -> Result<ParsedTarget> {
     if target.contains('\\') {
         return Err(anyhow!("Invalid SQL Server target {target}"));
     }
-    if target.contains(':') {
+    if target.contains([':', ',']) {
+        let separator = if target.contains(':') { ':' } else { ',' };
         let (host, port) = target
-            .rsplit_once(':')
+            .rsplit_once(separator)
             .ok_or_else(|| anyhow!("Invalid SQL Server target {target}"))?;
-        if host.is_empty() || host.contains(':') || port.is_empty() {
+        if host.is_empty() || host.contains([':', ',']) || port.is_empty() {
             return Err(anyhow!("Invalid SQL Server host and port {target}"));
         }
         if !port.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -145,6 +146,10 @@ mod tests {
         ));
         assert!(matches!(
             parse_target("sql.example.com:51433"),
+            Ok(ParsedTarget::HostPort(_, 51433))
+        ));
+        assert!(matches!(
+            parse_target("sql.example.com,51433"),
             Ok(ParsedTarget::HostPort(_, 51433))
         ));
         assert!(matches!(
@@ -178,6 +183,9 @@ mod tests {
             "sql.example.com:65536",
             "sql.example.com:0",
             "sql.example.com:1433:51433",
+            "sql.example.com,1433,51433",
+            "sql.example.com:1433,51433",
+            "sql.example.com,1433:51433",
             "sql.example.com\\",
             "\\REPORTS",
             "sql.example.com\\REPORTS:51433",

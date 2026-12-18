@@ -179,9 +179,10 @@ Every tool takes an `instance` target. Use one of these forms:
 - `localhost` — connect to TCP port `1433`.
 - `sqlserver.example.com` — connect to TCP port `1433`.
 - `sqlserver.example.com:51433` — connect directly to the specified TCP port.
+- `sqlserver.example.com,51433` — connect directly to the specified TCP port.
 - `sqlserver.example.com\REPORTING` — ask SQL Server Browser for the named instance's TCP port, then connect to it.
 
-For a named instance, SQL Server Browser must be running on the SQL Server host, and UDP port `1434` must be reachable from the MCP server. A host with no explicit port defaults to `1433`; an explicit `hostname:port` does not use SQL Browser.
+For a named instance, SQL Server Browser must be running on the SQL Server host, and UDP port `1434` must be reachable from the MCP server. A host with no explicit port defaults to `1433`; an explicit `hostname:port` or `hostname,port` does not use SQL Browser.
 
 Targets must use exactly one of these forms. Empty targets and targets containing whitespace are rejected. Explicit ports must be numeric and between `1` and `65535`. Do not combine a named instance and a port: `sqlserver.example.com\REPORTING:51433` and `sqlserver.example.com:51433\REPORTING` are invalid. Validation runs before DNS lookup, SQL Browser discovery, or a SQL Server connection attempt.
 
