@@ -128,7 +128,7 @@ impl SqlServerTools {
 
     #[tool(
         name = "get_availability_group_status",
-        description = "Retrieves availability group and replica health status for a SQL Server instance",
+        description = "Retrieves availability group replica settings and status, including availability and failover modes, role connection settings, role and health state, last connection error, log send and redo queue sizes, and read-only routing lists",
         annotations(read_only_hint = true, idempotent_hint = true)
     )]
     async fn get_availability_group_status(

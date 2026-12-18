@@ -156,7 +156,7 @@ Each completed tool call writes a log entry containing the tool name, supplied t
 | `get_sqlagent_jobs_running_between_start_end_time` | `instance`, `start_datetime`, `end_datetime` | Lists job runs that overlap a time range. Use ISO 8601 values in `YYYY-MM-DDTHH:MM:SS` form; fractional seconds are accepted. |
 | `get_query_execution_aborted` | `instance`, `database`, optional `start_datetime`, optional `end_datetime` | Reads Query Store client-aborted execution aggregates from intervals overlapping the range. Defaults to the previous hour through now. Query Store does not provide individual event timestamps; aborted executions are not necessarily timeouts. |
 | `get_query_execution_exception` | `instance`, `database`, optional `start_datetime`, optional `end_datetime` | Reads Query Store execution exception aggregates from intervals overlapping the range. Defaults to the previous hour through now. Query Store does not provide individual event timestamps. |
-| `get_availability_group_status` | `instance` | Reports availability group replica roles, operational, connection, and health state, last connection error, and send and redo queue sizes. |
+| `get_availability_group_status` | `instance` | Reports availability group replica names, availability and failover modes, role connection settings, local/remote role and health state, last connection error, log send and redo queue sizes, and each replica's read-only routing list. |
 
 ## Skill integration and connecting a client
 
