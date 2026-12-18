@@ -61,6 +61,13 @@ The server listens on `0.0.0.0:8080` at `/mcp` by default and prints its endpoin
 | `--path <path>` | `/mcp` | MCP endpoint path. |
 | `--dns-name <name>` | none | Adds a DNS name to the MCP server's allowed Host list and prints its endpoint. |
 | `--token <token>` | generated | Sets a bearer token. It must be non-empty and contain no whitespace. If omitted, a random token is generated at startup. |
+| `--max-concurrent-queries <n>` | `16` | Maximum number of SQL queries executing at once across the server and all MCP sessions. |
+| `--max-concurrent-queries-per-instance <n>` | `4` | Maximum number of SQL queries executing at once for one supplied SQL Server target. Must not exceed the global limit. Targets are matched case-insensitively. |
+| `--connection-timeout-secs <n>` | `15` | Maximum time for DNS or SQL Browser discovery, TCP connection, and SQL login. |
+| `--query-timeout-secs <n>` | `60` | Maximum time for query execution and reading its first result set. |
+| `--queue-timeout-secs <n>` | `30` | Maximum time a request waits to acquire per-instance and global query slots. |
+
+All five values must be positive integers. Requests that cannot acquire a slot before the queue timeout return an error without connecting to SQL Server. Concurrency permits remain held through connection, query execution, and result reading, which also caps simultaneous SQL connections. Per-instance matching uses the target supplied by the caller (case-insensitively); aliases for the same server are treated as separate targets.
 
 For example, use port `9000`, a custom path, and a DNS name:
 
@@ -89,7 +96,7 @@ For a local demo, `run-demo.cmd` starts the development build with the fixed tok
   <name>DBA MCP Server</name>
   <description>Read-only SQL Server monitoring tools over MCP.</description>
   <executable>%BASE%\dba-mcp-server.exe</executable>
-  <arguments>--port 8080 --token REPLACE_WITH_PRIVATE_TOKEN</arguments>
+  <arguments>--port 8080 --token REPLACE_WITH_PRIVATE_TOKEN --max-concurrent-queries 16 --max-concurrent-queries-per-instance 4 --connection-timeout-secs 15 --query-timeout-secs 60 --queue-timeout-secs 30</arguments>
   <workingdirectory>%BASE%</workingdirectory>
   <logpath>%BASE%\logs</logpath>
   <log mode="roll" />

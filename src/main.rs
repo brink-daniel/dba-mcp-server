@@ -60,9 +60,8 @@ mod db;
 pub(crate) use db::query_instance;
 
 // Named command-line parameters: --help, --version, --port <port>,
-// --path <path>, --dns-name <name>, and --token <token>. Defaults are port
-// 8080 and path /mcp; the DNS name and token are optional. If token is omitted,
-// a cryptographically random token is generated at startup.
+// --path <path>, --dns-name <name>, --token <token>, and query concurrency and
+// timeout limits. If token is omitted, a cryptographically random token is generated.
 // Examples:
 //   cargo run
 //   cargo run -- --port 9000 --path /database-tools --dns-name dba.example.com
@@ -70,6 +69,13 @@ pub(crate) use db::query_instance;
 #[tokio::main]
 async fn main() -> Result<()> {
     let options = parse_args()?;
+    db::configure_limits(db::QueryLimits {
+        max_concurrent_queries: options.max_concurrent_queries,
+        max_concurrent_queries_per_instance: options.max_concurrent_queries_per_instance,
+        connection_timeout_secs: options.connection_timeout_secs,
+        query_timeout_secs: options.query_timeout_secs,
+        queue_timeout_secs: options.queue_timeout_secs,
+    })?;
     let port = options.port;
     let path = options.path;
     let dns_name = options.dns_name;
@@ -135,6 +141,11 @@ struct CliOptions {
     path: String,
     dns_name: Option<String>,
     token: Option<String>,
+    max_concurrent_queries: usize,
+    max_concurrent_queries_per_instance: usize,
+    connection_timeout_secs: u64,
+    query_timeout_secs: u64,
+    queue_timeout_secs: u64,
 }
 
 fn parse_args() -> Result<CliOptions> {
@@ -143,6 +154,11 @@ fn parse_args() -> Result<CliOptions> {
         path: "/mcp".to_string(),
         dns_name: None,
         token: None,
+        max_concurrent_queries: 16,
+        max_concurrent_queries_per_instance: 4,
+        connection_timeout_secs: 15,
+        query_timeout_secs: 60,
+        queue_timeout_secs: 30,
     };
     let mut args = std::env::args().skip(1);
 
@@ -159,6 +175,26 @@ fn parse_args() -> Result<CliOptions> {
             "--path" => options.path = args.next().ok_or_else(value)?,
             "--dns-name" => options.dns_name = Some(args.next().ok_or_else(value)?),
             "--token" => options.token = Some(args.next().ok_or_else(value)?),
+            "--max-concurrent-queries" => {
+                options.max_concurrent_queries =
+                    parse_positive_usize(&args.next().ok_or_else(value)?, &option)?
+            }
+            "--max-concurrent-queries-per-instance" => {
+                options.max_concurrent_queries_per_instance =
+                    parse_positive_usize(&args.next().ok_or_else(value)?, &option)?
+            }
+            "--connection-timeout-secs" => {
+                options.connection_timeout_secs =
+                    parse_positive(&args.next().ok_or_else(value)?, &option)?
+            }
+            "--query-timeout-secs" => {
+                options.query_timeout_secs =
+                    parse_positive(&args.next().ok_or_else(value)?, &option)?
+            }
+            "--queue-timeout-secs" => {
+                options.queue_timeout_secs =
+                    parse_positive(&args.next().ok_or_else(value)?, &option)?
+            }
             "--help" | "-h" => {
                 println!("dba-mcp-server {}", env!("CARGO_PKG_VERSION"));
                 println!("Usage: dba-mcp-server [OPTIONS]\n");
@@ -169,6 +205,21 @@ fn parse_args() -> Result<CliOptions> {
                 println!("      --path <path>       MCP endpoint path (default: /mcp)");
                 println!("      --dns-name <name>   Add a DNS name to the allowed Host list");
                 println!("      --token <token>     Set bearer token (generated if omitted)");
+                println!(
+                    "      --max-concurrent-queries <n>                  Global active query limit (default: 16)"
+                );
+                println!(
+                    "      --max-concurrent-queries-per-instance <n>     Per-instance active query limit (default: 4)"
+                );
+                println!(
+                    "      --connection-timeout-secs <n>                  Connection timeout (default: 15)"
+                );
+                println!(
+                    "      --query-timeout-secs <n>                       Query execution/read timeout (default: 60)"
+                );
+                println!(
+                    "      --queue-timeout-secs <n>                       Maximum time waiting for a query slot (default: 30)"
+                );
                 println!(
                     "\nExample: dba-mcp-server --port 9000 --path /database-tools --dns-name dba.example.com"
                 );
@@ -191,8 +242,28 @@ fn parse_args() -> Result<CliOptions> {
             "Token must be non-empty and contain no whitespace"
         );
     }
+    ensure!(
+        options.max_concurrent_queries_per_instance <= options.max_concurrent_queries,
+        "--max-concurrent-queries-per-instance must be less than or equal to --max-concurrent-queries"
+    );
 
     Ok(options)
+}
+
+fn parse_positive(value: &str, option: &str) -> Result<u64> {
+    let parsed = value
+        .parse::<u64>()
+        .with_context(|| format!("{option} must be a positive integer"))?;
+    ensure!(parsed > 0, "{option} must be greater than zero");
+    Ok(parsed)
+}
+
+fn parse_positive_usize(value: &str, option: &str) -> Result<usize> {
+    let parsed = value
+        .parse::<usize>()
+        .with_context(|| format!("{option} must be a positive integer"))?;
+    ensure!(parsed > 0, "{option} must be greater than zero");
+    Ok(parsed)
 }
 
 fn generate_token() -> Result<String> {

@@ -1,12 +1,66 @@
-use std::net::ToSocketAddrs;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock, Weak},
+    time::Duration,
+};
 
 use anyhow::{Context, Result, anyhow};
 use serde_json::{Value, json};
 #[cfg(windows)]
 use tiberius::AuthMethod;
 use tiberius::{Client, ColumnData, ColumnType, Config, Row, SqlBrowser, ToSql};
-use tokio::net::TcpStream;
+use tokio::{net::TcpStream, sync::Semaphore, time::timeout};
 use tokio_util::compat::TokioAsyncWriteCompatExt;
+
+pub(crate) struct QueryLimits {
+    pub max_concurrent_queries: usize,
+    pub max_concurrent_queries_per_instance: usize,
+    pub connection_timeout_secs: u64,
+    pub query_timeout_secs: u64,
+    pub queue_timeout_secs: u64,
+}
+
+struct QueryControl {
+    global: Arc<Semaphore>,
+    per_instance_limit: usize,
+    per_instance: Mutex<HashMap<String, Weak<Semaphore>>>,
+    connection_timeout: Duration,
+    query_timeout: Duration,
+    queue_timeout: Duration,
+}
+
+static QUERY_CONTROL: OnceLock<QueryControl> = OnceLock::new();
+
+pub(crate) fn configure_limits(limits: QueryLimits) -> Result<()> {
+    if limits.max_concurrent_queries > Semaphore::MAX_PERMITS
+        || limits.max_concurrent_queries_per_instance > Semaphore::MAX_PERMITS
+    {
+        return Err(anyhow!(
+            "Concurrency limits exceed Tokio's maximum semaphore capacity"
+        ));
+    }
+    QUERY_CONTROL
+        .set(QueryControl {
+            global: Arc::new(Semaphore::new(limits.max_concurrent_queries)),
+            per_instance_limit: limits.max_concurrent_queries_per_instance,
+            per_instance: Mutex::new(HashMap::new()),
+            connection_timeout: Duration::from_secs(limits.connection_timeout_secs),
+            query_timeout: Duration::from_secs(limits.query_timeout_secs),
+            queue_timeout: Duration::from_secs(limits.queue_timeout_secs),
+        })
+        .map_err(|_| anyhow!("Query limits have already been configured"))
+}
+
+fn query_control() -> &'static QueryControl {
+    QUERY_CONTROL.get_or_init(|| QueryControl {
+        global: Arc::new(Semaphore::new(16)),
+        per_instance_limit: 4,
+        per_instance: Mutex::new(HashMap::new()),
+        connection_timeout: Duration::from_secs(15),
+        query_timeout: Duration::from_secs(60),
+        queue_timeout: Duration::from_secs(30),
+    })
+}
 
 pub(crate) async fn query_instance(
     instance: &str,
@@ -15,6 +69,37 @@ pub(crate) async fn query_instance(
     params: &[&dyn ToSql],
 ) -> Result<String> {
     let target = parse_target(instance)?;
+    let control = query_control();
+    let instance_semaphore = {
+        let key = instance.to_ascii_lowercase();
+        let mut semaphores = control
+            .per_instance
+            .lock()
+            .map_err(|_| anyhow!("Query limiter lock was poisoned"))?;
+        semaphores.retain(|_, semaphore| semaphore.strong_count() > 0);
+        if let Some(semaphore) = semaphores.get(&key).and_then(Weak::upgrade) {
+            semaphore
+        } else {
+            let semaphore = Arc::new(Semaphore::new(control.per_instance_limit));
+            semaphores.insert(key, Arc::downgrade(&semaphore));
+            semaphore
+        }
+    };
+    let permits = timeout(control.queue_timeout, async {
+        let per_instance = instance_semaphore.acquire_owned().await;
+        let global = control.global.clone().acquire_owned().await;
+        (per_instance, global)
+    })
+    .await
+    .map_err(|_| {
+        anyhow!("Timed out waiting for a query slot for SQL Server instance {instance}")
+    })?;
+    let _per_instance_permit = permits
+        .0
+        .map_err(|_| anyhow!("Per-instance query limiter is closed"))?;
+    let _global_permit = permits
+        .1
+        .map_err(|_| anyhow!("Global query limiter is closed"))?;
     let mut config = Config::new();
     let uses_sql_browser = match &target {
         ParsedTarget::Host(host) => {
@@ -43,33 +128,47 @@ pub(crate) async fn query_instance(
         "Windows authentication is only available when running on Windows"
     ));
     config.trust_cert();
-    let tcp = if uses_sql_browser {
-        TcpStream::connect_named(&config).await.with_context(|| {
-            format!("Could not discover or connect to SQL Server instance {instance}")
-        })?
-    } else {
-        let address = config.get_addr();
-        let socket_addr = address
-            .to_socket_addrs()
-            .with_context(|| format!("Could not resolve SQL Server instance {instance}"))?
-            .next()
-            .ok_or_else(|| anyhow!("Could not resolve SQL Server instance {instance}"))?;
-        TcpStream::connect(socket_addr)
+    let mut client = timeout(control.connection_timeout, async {
+        let tcp = if uses_sql_browser {
+            TcpStream::connect_named(&config).await.with_context(|| {
+                format!("Could not discover or connect to SQL Server instance {instance}")
+            })?
+        } else {
+            let address = config.get_addr();
+            let mut addresses = tokio::net::lookup_host(address)
+                .await
+                .with_context(|| format!("Could not resolve SQL Server instance {instance}"))?;
+            let socket_addr = addresses
+                .next()
+                .ok_or_else(|| anyhow!("Could not resolve SQL Server instance {instance}"))?;
+            TcpStream::connect(socket_addr)
+                .await
+                .with_context(|| format!("Could not connect to SQL Server instance {instance}"))?
+        };
+        tcp.set_nodelay(true)?;
+        Client::connect(config, tcp.compat_write())
             .await
-            .with_context(|| format!("Could not connect to SQL Server instance {instance}"))?
-    };
-    tcp.set_nodelay(true)?;
-    let mut client = Client::connect(config, tcp.compat_write())
-        .await
-        .with_context(|| format!("SQL Server login failed for instance {instance}"))?;
+            .with_context(|| format!("SQL Server login failed for instance {instance}"))
+    })
+    .await
+    .map_err(|_| anyhow!("Connection to SQL Server instance {instance} timed out"))??;
 
-    let rows = client
-        .query(query, params)
-        .await
-        .context("SQL Server query failed")?
-        .into_first_result()
-        .await
-        .context("Could not read SQL Server query results")?;
+    let rows = timeout(control.query_timeout, async {
+        client
+            .query(query, params)
+            .await
+            .context("SQL Server query failed")?
+            .into_first_result()
+            .await
+            .context("Could not read SQL Server query results")
+    })
+    .await
+    .map_err(|_| {
+        anyhow!(
+            "SQL Server query timed out after {} seconds",
+            control.query_timeout.as_secs()
+        )
+    })??;
 
     let results: Vec<Value> = rows
         .iter()
